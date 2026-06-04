@@ -14,7 +14,7 @@
     "@modelcontextprotocol/sdk": "^1.29.0",
     "@netflix-internal/nflx-genai": "latest",
     "better-sqlite3": "^12.6.2",
-    "openai": "^6.22.0",
+    "openai": "6.22.0",
     "sqlite-vec": "0.1.9",
     "zod": "^3.25.0"
   },
