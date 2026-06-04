@@ -33,12 +33,47 @@ function chunkLines(lines: string[], size: number, overlap: number): string[] {
   return chunks;
 }
 
-// Adversary markdown first line looks like:
-// "**_Tier 1 Skulk._** _A small moving mound..."
-function parseAdversaryMeta(content: string): { tier: number | null; role: string | null } {
-  const match = content.match(/Tier\s+(\d+)\s+([A-Za-z\s]+?)\./i);
-  if (!match) return { tier: null, role: null };
-  return { tier: parseInt(match[1]), role: match[2].trim() };
+// Adversary markdown is structured, e.g.:
+//   **_Tier 1 Solo._** _A horse-sized insect..._
+//   - **Difficulty:** 14 | **Thresholds:** 8/15 | **HP:** 8 | **Stress:** 3
+//   - **ATK:** +3 | **Claws:** Very Close | 1d12+2 phy
+const ATTACK_RANGES = ['Very Close', 'Very Far', 'Close', 'Far', 'Melee'];
+
+function parseAdversaryMeta(content: string): {
+  tier: number | null;
+  role: string | null;
+  difficulty: number | null;
+  attackRange: string | null;
+} {
+  const result: {
+    tier: number | null;
+    role: string | null;
+    difficulty: number | null;
+    attackRange: string | null;
+  } = { tier: null, role: null, difficulty: null, attackRange: null };
+
+  const tierRole = content.match(/Tier\s+(\d+)\s+([A-Za-z\s]+?)\./i);
+  if (tierRole) {
+    result.tier = parseInt(tierRole[1]);
+    result.role = tierRole[2].trim();
+  }
+
+  const diff = content.match(/Difficulty:\**\s*(\d+)/i);
+  if (diff) result.difficulty = parseInt(diff[1]);
+
+  // The ATK line names the attack then its range; check multi-word ranges
+  // first so "Very Close" wins over a bare "Close" substring match.
+  const atkLine = content.split('\n').find(l => /\*\*ATK:\*\*/i.test(l));
+  if (atkLine) {
+    for (const range of ATTACK_RANGES) {
+      if (new RegExp(`\\b${range}\\b`, 'i').test(atkLine)) {
+        result.attackRange = range;
+        break;
+      }
+    }
+  }
+
+  return result;
 }
 
 function collectMarkdownDocs(): RawDocument[] {
@@ -70,9 +105,12 @@ function collectMarkdownDocs(): RawDocument[] {
 
       const metadata: Record<string, unknown> = { source: 'srd' };
       if (category === 'adversaries') {
-        const { tier, role } = parseAdversaryMeta(content);
+        const { tier, role, difficulty, attackRange } = parseAdversaryMeta(content);
         if (tier !== null) metadata.tier = tier;
         if (role !== null) metadata.role = role;
+        if (difficulty !== null) metadata.difficulty = difficulty;
+        if (attackRange !== null) metadata.attack_range = attackRange;
+        metadata.type = 'creature'; // SRD adversaries are all monsters, never environments
       }
 
       chunks.forEach((chunk, i) => {
@@ -108,7 +146,15 @@ function collectCreatureDocs(): RawDocument[] {
       name: entry.name,
       content: parts,
       chunk_index: 0,
-      metadata: { source: 'bestiary', tier: entry.tier, role: entry.role, type: entry.type },
+      metadata: {
+        source: 'bestiary',
+        tier: entry.tier,
+        role: entry.role,
+        type: entry.type,
+        family: entry.family ?? null,
+        difficulty: entry.difficulty ?? null,
+        attack_range: entry.attack?.range ?? null,
+      },
     };
   });
 }
