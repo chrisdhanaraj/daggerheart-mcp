@@ -1,0 +1,7 @@
+node_modules/
+dist/
+srd/
+srd.db
+srd.db-*
+.env
+.DS_Store

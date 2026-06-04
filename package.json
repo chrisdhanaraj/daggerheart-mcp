@@ -1,0 +1,27 @@
+{
+  "name": "daggerheart-ai",
+  "version": "1.0.0",
+  "description": "MCP server for Daggerheart SRD semantic search",
+  "type": "module",
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "dev": "tsx src/index.ts",
+    "index": "tsx src/indexer.ts"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.29.0",
+    "@netflix-internal/nflx-genai": "latest",
+    "better-sqlite3": "^12.6.2",
+    "openai": "^6.22.0",
+    "sqlite-vec": "0.1.9",
+    "zod": "^3.25.0"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^7.6.13",
+    "@types/node": "^20.0.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.6.0"
+  }
+}
