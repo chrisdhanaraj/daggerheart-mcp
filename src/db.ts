@@ -33,7 +33,7 @@ export function initSchema(db: Database.Database): void {
 
     CREATE VIRTUAL TABLE IF NOT EXISTS vec_documents USING vec0(
       document_id INTEGER PRIMARY KEY,
-      contents_embedding FLOAT[1536] distance_metric=cosine
+      contents_embedding FLOAT[384] distance_metric=cosine
     );
   `);
 }

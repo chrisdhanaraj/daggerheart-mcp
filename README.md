@@ -15,21 +15,20 @@ MCP server for semantic search over the Daggerheart SRD (~790 markdown files +
 ## How it works
 
 Content is indexed once into a local SQLite database (`srd.db`) with
-`text-embedding-3-small` embeddings (1536-dim) stored in `sqlite-vec`. Searches
+`bge-small-en-v1.5` embeddings (384-dim) stored in `sqlite-vec`. Searches
 use sqlite-vec KNN with a brute-force cosine fallback.
 
-Embeddings run through the **Netflix GenAI Platform** via
-`@netflix-internal/nflx-genai` — **no API key**. Auth is Metatron mTLS through
-your local Model Gateway proxy; only a registered `projectId` is required.
+Embeddings are computed **fully on-device** via
+[`fastembed`](https://github.com/Anush008/fastembed-js) (ONNX Runtime) — **no
+API key, no proxy, no network**. The model (~30MB) downloads once to
+`.fastembed_cache/` on first use, then everything runs offline.
 
 ## Setup
 
-Prerequisites: Node 18+, a running local Model Gateway proxy + Metatron
-(see `go/modelgateway`), and a registered GenAI project ID.
+Prerequisites: Node 18+. No accounts, keys, or proxies.
 
 ```bash
 npm install                 # uses .npmrc: Netflix registry + legacy-peer-deps
-cp .env.example .env        # GENAI_PROJECT_ID (defaults to "subtext")
 ```
 
 ### SRD content
@@ -40,7 +39,7 @@ The `srd/` folder is git-ignored. Populate it from your vault copy, then index:
 rsync -a --exclude='.git' --exclude='.build' --exclude='.github' \
   '/path/to/daggerheart-srd/' srd/
 
-GENAI_PROJECT_ID=subtext npm run index   # one-time; clears + rebuilds the index
+npm run index   # one-time; clears + rebuilds the index (first run downloads the model)
 npm run build
 ```
 
@@ -54,8 +53,7 @@ Add to the relevant project/vault `.mcp.json`:
 "daggerheart": {
   "type": "stdio",
   "command": "node",
-  "args": ["/Users/chrisdhanaraj/projects/daggerheart-ai/dist/index.js"],
-  "env": { "GENAI_PROJECT_ID": "subtext" }
+  "args": ["/Users/chrisdhanaraj/projects/daggerheart-ai/dist/index.js"]
 }
 ```
 
@@ -73,6 +71,7 @@ Restart Claude Code, then `/mcp` should show `daggerheart` connected with 4 tool
 ## Notes
 
 - **Never write to stdout** in the server — it is the JSON-RPC channel. Logs go to stderr.
-- `openai` is pinned to **6.22.0** for nflx-genai SDK auth compatibility (6.42.0 breaks it).
+- Embeddings are on-device (`fastembed` / bge-small-en-v1.5, 384-dim). The query
+  side uses `queryEmbed` (BGE instruction prefix); indexing uses `embed`.
 - sqlite-vec `vec0` primary keys must be bound as `BigInt` in better-sqlite3.
 - Rebuild (`npm run build`) after any change under `src/`.

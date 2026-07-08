@@ -3,5 +3,6 @@ dist/
 srd/
 srd.db
 srd.db-*
+.fastembed_cache/
 .env
 .DS_Store

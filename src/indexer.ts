@@ -10,7 +10,7 @@ const SRD_DIR = path.join(__dirname, '..', 'srd');
 // Files over this many lines get split into overlapping chunks
 const CHUNK_SIZE = 100;
 const CHUNK_OVERLAP = 10;
-// Embeddings per API batch call (OpenAI allows up to 2048)
+// Documents embedded per iteration (local model — batch size tunes memory/throughput)
 const BATCH_SIZE = 50;
 
 type RawDocument = {

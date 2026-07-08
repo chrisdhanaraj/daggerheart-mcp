@@ -1,40 +1,46 @@
-import { Client, OpenAI } from '@netflix-internal/nflx-genai';
+import { FlagEmbedding, EmbeddingModel } from 'fastembed';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-// `Client` is exported as a value (typeof OpenAI); the instance type is `OpenAI`.
-let _client: OpenAI | null = null;
+// Local, on-device embeddings — no network, no proxy, no API key.
+// BAAI/bge-small-en-v1.5 (384-dim, unit-normalized). The ONNX weights are
+// downloaded once to CACHE_DIR on first use, then everything runs offline.
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const CACHE_DIR = path.join(__dirname, '..', '.fastembed_cache');
 
-// Auth is handled by Metatron mTLS via the local Model Gateway proxy —
-// no API key. Only a registered GenAI project ID is required.
-function getClient(): OpenAI {
-  if (_client) return _client;
-  const projectId = process.env.GENAI_PROJECT_ID || 'subtext';
-  _client = new Client({ projectId });
-  return _client;
+let _model: Promise<FlagEmbedding> | null = null;
+
+// Lazily initialize once per process. Returns the in-flight promise so
+// concurrent callers share a single model load rather than racing.
+function getModel(): Promise<FlagEmbedding> {
+  if (_model) return _model;
+  _model = FlagEmbedding.init({
+    model: EmbeddingModel.BGESmallENV15,
+    cacheDir: CACHE_DIR,
+  });
+  return _model;
 }
 
+// Query side. BGE is asymmetric: search queries get an instruction prefix,
+// which `queryEmbed` applies. Use this for the user's search text.
 export async function embed(text: string): Promise<Float32Array> {
-  const client = getClient();
-  const response = await client.embeddings.create({
-    model: 'text-embedding-3-small',
-    input: text.slice(0, 8191),
-    dimensions: 1536,
-  });
-  return new Float32Array(response.data[0].embedding);
+  const model = await getModel();
+  const vec = await model.queryEmbed(text.slice(0, 8191));
+  return Float32Array.from(vec);
 }
 
+// Passage side. Documents are embedded WITHOUT the query instruction.
+// fastembed yields batches in input order, so results align with `texts`.
 export async function embedBatch(texts: string[]): Promise<Float32Array[]> {
-  const client = getClient();
-  const response = await client.embeddings.create({
-    model: 'text-embedding-3-small',
-    input: texts.map(t => t.slice(0, 8191)),
-    dimensions: 1536,
-  });
-  return response.data
-    .sort((a, b) => a.index - b.index)
-    .map(d => new Float32Array(d.embedding));
+  const model = await getModel();
+  const out: Float32Array[] = [];
+  for await (const batch of model.embed(texts.map(t => t.slice(0, 8191)), 32)) {
+    for (const v of batch) out.push(Float32Array.from(v));
+  }
+  return out;
 }
 
-// text-embedding-3-small returns unit-normalized vectors,
+// bge-small-en-v1.5 returns unit-normalized vectors,
 // so dot product equals cosine similarity
 export function dotProduct(a: Float32Array, b: Float32Array): number {
   let dot = 0;
